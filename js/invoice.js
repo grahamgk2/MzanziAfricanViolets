@@ -5,18 +5,13 @@
   var LOGO = "images/hero.jpg";
 
   function decode() {
-    var h = location.hash.replace(/^#/, ""), z = h.charAt(0) === "z";
-    if (!h) return Promise.resolve(null);
+    var h = location.hash.replace(/^#/, "");
+    if (!h) return null;
     try {
-      var b = h.slice(z ? 1 : 0).replace(/-/g, "+").replace(/_/g, "/");
+      var b = h.replace(/-/g, "+").replace(/_/g, "/");
       while (b.length % 4) b += "=";
-      var bin = atob(b);
-      if (!z) return Promise.resolve(JSON.parse(decodeURIComponent(escape(bin))));
-      var u = new Uint8Array(bin.length);
-      for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-      var ds = new Blob([u]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-      return new Response(ds).text().then(JSON.parse);
-    } catch (e) { return Promise.resolve(null); }
+      return JSON.parse(decodeURIComponent(escape(atob(b))));
+    } catch (e) { return null; }
   }
 
   function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
@@ -135,18 +130,13 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
   }
 
-  var d;
-  decode().catch(function () { return null; }).then(function (x) {
-    d = x;
-    if (!d || !d.g || !d.g.length) throw "none";
-    return fetch(LOGO);
-  }).then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(function (buf) {
+  var d = decode();
+  if (!d || !d.g || !d.g.length) { status.textContent = "This link does not contain an order. Please use the link from the order email."; return; }
+  fetch(LOGO).then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(function (buf) {
     var blob = build(d, new Uint8Array(buf)), name = fileName(d);
     btn.hidden = false;
     btn.addEventListener("click", function () { save(blob, name); });
     status.textContent = "Draft invoice for " + (d.n || "the customer") + " is ready.";
     save(blob, name);
-  }).catch(function (e) {
-    status.textContent = e === "none" ? "This link does not contain an order. Please use the link from the order email." : "Sorry, the draft could not be built.";
-  });
+  }).catch(function () { status.textContent = "Sorry, the draft could not be built."; });
 })();
