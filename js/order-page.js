@@ -58,13 +58,23 @@
   /* Link for the shop owner only: opens a page that builds a draft invoice (.odt) from this order.
      The order travels in the part after the #, which browsers never send to a server. */
   var INVOICE_URL = "https://grahamgk2.github.io/MzanziAfricanViolets/invoice.html";
-  function invoiceLink(s) {
+  function b64url(bin) { return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+  /* zip=true: deflate the order first (shorter link, marked with a leading "z"); needs a modern browser */
+  function invoiceLink(s, zip) {
     var c = s.cust, d = {
       n: c.name, e: c.email, p: c.phone, t: c.town, d: c.delivery, x: c.extra, o: c.notes,
       g: s.groups.map(function (g) { return [g.lab, g.items.map(function (it) { return [it.n, it.p]; })]; })
     };
-    var b = btoa(unescape(encodeURIComponent(JSON.stringify(d))));
-    return INVOICE_URL + "#" + b.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    var json = JSON.stringify(d);
+    if (zip && window.CompressionStream) {
+      var cs = new Blob([new TextEncoder().encode(json)]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+      return new Response(cs).arrayBuffer().then(function (buf) {
+        var u = new Uint8Array(buf), bin = "";
+        for (var i = 0; i < u.length; i++) bin += String.fromCharCode(u[i]);
+        return INVOICE_URL + "#z" + b64url(bin);
+      });
+    }
+    return Promise.resolve(INVOICE_URL + "#" + b64url(unescape(encodeURIComponent(json))));
   }
 
   function drawLines(into, s, removable) {
@@ -195,26 +205,32 @@
     var s = current();
     sendBtn.disabled = true;
     status.textContent = "Sending...";
-    var data = {
-      access_key: form.elements.access_key.value,
-      subject: "New leaf order: " + B.money(s.total) + " from " + s.cust.name,
-      from_name: "Mzanzi African Violets website",
-      name: s.cust.name,
-      email: s.cust.email,
-      phone: s.cust.phone,
-      delivery_town: s.cust.town,
-      courier_delivery: s.cust.delivery,
-      address_or_locker: s.cust.extra,
-      notes: s.cust.notes,
-      message: orderText(s) + "\nDraft invoice (opens a download of the .odt):\n" + invoiceLink(s) + "\n",
-      botcheck: form.elements.botcheck.checked
-    };
-    fetch(form.action, { method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json" }, body: JSON.stringify(data) })
+    /* TEMPORARY: ?test=none|field|zip on the order page tries different ways of adding the invoice link to the email */
+    var T = (new URLSearchParams(location.search).get("test") || "");
+    var linkP = T === "none" ? Promise.resolve("") : invoiceLink(s, T === "zip");
+    linkP.then(function (link) {
+      var data = {
+        access_key: form.elements.access_key.value,
+        subject: (T ? "[test " + T + "] " : "") + "New leaf order: " + B.money(s.total) + " from " + s.cust.name,
+        from_name: "Mzanzi African Violets website",
+        name: s.cust.name,
+        email: s.cust.email,
+        phone: s.cust.phone,
+        delivery_town: s.cust.town,
+        courier_delivery: s.cust.delivery,
+        address_or_locker: s.cust.extra,
+        notes: s.cust.notes,
+        message: orderText(s) + (link && T !== "field" ? "\nDraft invoice (opens a download of the .odt):\n" + link + "\n" : ""),
+        botcheck: form.elements.botcheck.checked
+      };
+      if (link && T === "field") data.draft_invoice_link = link;
+      return fetch(form.action, { method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json" }, body: JSON.stringify(data) });
+    })
       .then(function (r) { return r.json(); })
       .then(function (j) {
         if (!j.success) throw new Error(j.message || "failed");
         snapshot = s;
-        B.clear();
+        if (!T) B.clear(); /* test sends keep the basket so the next test needs no re-adding */
         main.hidden = true;
         empty.hidden = true;
         done.hidden = false;
