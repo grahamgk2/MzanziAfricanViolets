@@ -61,7 +61,7 @@
   function invoiceLink(s) {
     var c = s.cust, d = {
       n: c.name, e: c.email, p: c.phone, t: c.town, d: c.delivery, x: c.extra, o: c.notes,
-      g: s.groups.map(function (g) { return [g.lab, g.items.map(function (it) { return [it.n, it.p]; })]; })
+      g: s.groups.map(function (g) { return [g.lab, g.items.map(function (it) { return [it.n, it.p, it.t || ""]; })]; })
     };
     var b = btoa(unescape(encodeURIComponent(JSON.stringify(d))));
     return INVOICE_URL + "#" + b.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");

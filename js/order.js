@@ -15,7 +15,7 @@
   cards.forEach(function (c) {
     c.querySelector(".toggle").addEventListener("click", function () {
       if (B.has(cfg.listKey, c.dataset.name)) B.remove(cfg.listKey, c.dataset.name);
-      else B.add(cfg.listKey, cfg.label, c.dataset.name, cfg.price);
+      else { var ty = c.querySelector(".type"); B.add(cfg.listKey, cfg.label, c.dataset.name, cfg.price, ty ? ty.textContent.trim() : ""); }
     });
   });
   B.onChange(sync);

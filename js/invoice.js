@@ -66,7 +66,7 @@
     groups.forEach(function (g, i) {
       if (i) body += p("Std");
       if (groups.length > 1) body += p("Std", '<text:span text:style-name="Bold">' + esc(g[0]) + "</text:span>");
-      g[1].forEach(function (it) { sub += it[1]; body += line(it[0], "R " + it[1]); });
+      g[1].forEach(function (it) { sub += it[1]; body += line(it[0] + (it[2] ? " (" + it[2] + ")" : ""), "R " + it[1]); });
     });
     body += p("Std");
     body += p("RuleLine", esc("Shipping" + (d.d ? " (" + d.d + ")" : "")) + "<text:tab/>" + hl("R ____"));

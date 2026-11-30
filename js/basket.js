@@ -1,6 +1,6 @@
 /* Shared order basket, used on every page.
    Items live in this browser only (localStorage) until the customer sends the order. They expire after 30 days.
-   Each item: {l: list key, lab: list label, n: name, p: price in rand}. */
+   Each item: {l: list key, lab: list label, n: name, p: price in rand, t: size/type such as "Miniature" (may be empty)}. */
 (function () {
   var KEY = "mzanzi-order-v1", MIN = 150, TTL = 30 * 24 * 3600 * 1000;
   var items = [], listeners = [];
@@ -46,7 +46,7 @@
     total: total,
     groups: groups,
     has: function (l, n) { return find(l, n) >= 0; },
-    add: function (l, lab, n, p) { if (find(l, n) < 0) { items.push({ l: l, lab: lab, n: n, p: p }); write(); fire(); } },
+    add: function (l, lab, n, p, t) { if (find(l, n) < 0) { items.push({ l: l, lab: lab, n: n, p: p, t: t || "" }); write(); fire(); } },
     remove: function (l, n) { var i = find(l, n); if (i >= 0) { items.splice(i, 1); write(); fire(); } },
     clear: function () { items = []; write(); fire(); },
     onChange: function (f) { listeners.push(f); }
