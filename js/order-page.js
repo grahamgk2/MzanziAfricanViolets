@@ -55,6 +55,18 @@
     return t;
   }
 
+  /* Link for the shop owner only: opens a page that builds a draft invoice (.odt) from this order.
+     The order travels in the part after the #, which browsers never send to a server. */
+  var INVOICE_URL = "https://grahamgk2.github.io/MzanziAfricanViolets/invoice.html";
+  function invoiceLink(s) {
+    var c = s.cust, d = {
+      n: c.name, e: c.email, p: c.phone, t: c.town, d: c.delivery, x: c.extra, o: c.notes,
+      g: s.groups.map(function (g) { return [g.lab, g.items.map(function (it) { return [it.n, it.p]; })]; })
+    };
+    var b = btoa(unescape(encodeURIComponent(JSON.stringify(d))));
+    return INVOICE_URL + "#" + b.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
   function drawLines(into, s, removable) {
     into.innerHTML = "";
     s.groups.forEach(function (g) {
@@ -194,7 +206,7 @@
       courier_delivery: s.cust.delivery,
       address_or_locker: s.cust.extra,
       notes: s.cust.notes,
-      message: orderText(s),
+      message: orderText(s) + "\nDraft invoice (opens a download of the .odt):\n" + invoiceLink(s) + "\n",
       botcheck: form.elements.botcheck.checked
     };
     fetch(form.action, { method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json" }, body: JSON.stringify(data) })
