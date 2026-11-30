@@ -46,7 +46,7 @@
   var STYLES = '<?xml version="1.0" encoding="UTF-8"?><office:document-styles ' + NS + ' office:version="1.2">' + FONT +
     '<office:styles><style:default-style style:family="paragraph"><style:text-properties style:font-name="Arial" fo:font-size="11pt"/></style:default-style>' +
     '<style:style style:name="Standard" style:family="paragraph" style:class="text"><style:text-properties style:font-name="Arial" fo:font-size="11pt"/></style:style></office:styles>' +
-    '<office:automatic-styles><style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" fo:margin-top="1.5cm" fo:margin-bottom="1.5cm" fo:margin-left="2.5cm" fo:margin-right="2.5cm"/></style:page-layout></office:automatic-styles>' +
+    '<office:automatic-styles><style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" fo:margin-top="1.2cm" fo:margin-bottom="1.2cm" fo:margin-left="2.5cm" fo:margin-right="2.5cm"/></style:page-layout></office:automatic-styles>' +
     '<office:master-styles><style:master-page style:name="Standard" style:page-layout-name="pm1"/></office:master-styles></office:document-styles>';
 
   var RULE = '<text:p text:style-name="Rule"/>';
@@ -57,21 +57,21 @@
   function content(d, logoName) {
     var now = new Date(), dt = now.getDate() + '<text:span text:style-name="Sup">' + ordinal(now.getDate()) + "</text:span> " + MONTHS[now.getMonth()] + " " + now.getFullYear();
     var groups = d.g || [], sub = 0, body = "";
-    body += '<text:p text:style-name="Right"><draw:frame draw:name="Logo" draw:style-name="fr1" text:anchor-type="paragraph" svg:x="0cm" svg:y="0cm" svg:width="5.5cm" svg:height="3.99cm" draw:z-index="0"><draw:image xlink:href="Pictures/' + logoName + '" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>Mzanzi African Violets</text:p>';
+    body += '<text:p text:style-name="Right"><draw:frame draw:name="Logo" draw:style-name="fr1" text:anchor-type="paragraph" svg:x="0cm" svg:y="0cm" svg:width="5cm" svg:height="3.63cm" draw:z-index="0"><draw:image xlink:href="Pictures/' + logoName + '" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>Mzanzi African Violets</text:p>';
     body += p("Right", '<text:a xlink:type="simple" xlink:href="https://grahamgk2.github.io/MzanziAfricanViolets/">grahamgk2.github.io/MzanziAfricanViolets</text:a>');
-    body += p("Right", "Pringle Bay") + p("Right", "South Africa") + p("Right") + p("Right", dt) + p("Right") + p("Title", "Order Invoice") + p("Std") + p("Std");
+    body += p("Right", "Pringle Bay") + p("Right", "South Africa") + p("Gap") + p("Right", dt) + p("Gap") + p("Title", "Order Invoice") + p("Gap") + p("Gap") + p("Gap");
     body += p("Std", "For: " + esc(d.n || ""));
     [d.x, d.t, d.p && "Phone: " + d.p, d.e && "Email: " + d.e].forEach(function (v) { if (v) body += p("Std", esc(v)); });
-    body += RULE + p("Std") + p("Std", "Leaves:");
+    body += RULE + p("Gap") + p("Std", "Leaves:");
     groups.forEach(function (g, i) {
-      if (i) body += p("Std");
+      if (i) body += p("Gap");
       if (groups.length > 1) body += p("Std", '<text:span text:style-name="Bold">' + esc(g[0]) + "</text:span>");
       g[1].forEach(function (it) { sub += it[1]; body += line(it[0] + (it[2] ? " (" + it[2] + ")" : ""), "R " + it[1]); });
     });
-    body += p("Std");
+    body += p("Gap");
     body += p("RuleLine", esc("Shipping" + (d.d ? " (" + d.d + ")" : "")) + "<text:tab/>" + hl("R ____"));
     body += p("Total", "Total<text:tab/>" + hl("R " + sub + " + shipping"));
-    body += p("Std") + p("Std", "Payment Details:") + RULE;
+    body += p("Gap") + p("Std", "Payment Details:") + RULE;
     body += p("Std", "Name: Mr Graham Goode") + p("Std", "Bank: FNB") + p("Std", "Account Type: Business Cheque Account");
     body += p("Std", "Account Number: " + hl("[add your account number]")) + p("Std", "Branch Code: 250655");
 
@@ -79,6 +79,7 @@
     return '<?xml version="1.0" encoding="UTF-8"?><office:document-content ' + NS + ' office:version="1.2">' + FONT +
       '<office:automatic-styles>' +
       '<style:style style:name="Std" style:family="paragraph" style:parent-style-name="Standard"/>' +
+      '<style:style style:name="Gap" style:family="paragraph" style:parent-style-name="Standard"><style:text-properties fo:font-size="6pt"/></style:style>' +
       '<style:style style:name="Right" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="end"/></style:style>' +
       '<style:style style:name="Title" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="end"/><style:text-properties fo:font-size="14pt" fo:font-weight="bold"/></style:style>' +
       '<style:style style:name="Line" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties>' + tab + '</style:paragraph-properties></style:style>' +
