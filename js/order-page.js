@@ -1,11 +1,14 @@
 /* Order page: review the shared basket, send the order through Web3Forms, copy it, or download a PDF summary.
-   Nothing is stored or sent until the customer presses "Send order". */
+   Nothing is stored or sent until the customer presses "Send order".
+   Changing an order: the shop owner messages the customer a change link (order.html#c=...). It loads the order that
+   was sent into the basket, and "Send changed order" emails us what was added and removed (see orderlink.js). */
 (function () {
   var B = window.Basket;
   if (!B) return;
   var $ = function (id) { return document.getElementById(id); };
   var empty = $("op-empty"), main = $("op-main"), done = $("op-done"), lines = $("op-lines"), totalEl = $("op-total"), warn = $("op-warn");
   var form = $("orderform"), status = $("op-status"), sendBtn = $("op-send");
+  var L = window.OrderLink;
   var snapshot = null; /* the order as sent, kept so the PDF and copy still work after the basket is cleared */
 
   function el(tag, cls, text) {
@@ -27,6 +30,53 @@
     };
   }
 
+  function setVal(name, v) { if (!form.elements[name].value) form.elements[name].value = v || ""; }
+
+  /* Fill the form from the order being changed. Name and email stay fixed so the change matches the original order. */
+  function fillCustomer(c) {
+    ["name", "email", "phone", "town", "extra", "notes"].forEach(function (k) { setVal(k, c[k]); });
+    form.elements.name.readOnly = form.elements.email.readOnly = true;
+    [].slice.call(form.querySelectorAll("input[name=delivery]")).forEach(function (r) {
+      if (r.value === c.delivery && !form.querySelector("input[name=delivery]:checked")) { r.checked = true; r.dispatchEvent(new Event("change")); }
+    });
+  }
+
+  /* Paid orders are locked: show why, and drop any half-made change */
+  var locked = false;
+  function lock(ref) {
+    locked = true;
+    if (B.change()) B.clear();
+    empty.hidden = main.hidden = true;
+    $("op-locked").hidden = false;
+    $("op-locked-msg").textContent = "Order " + ref + " has been paid, so it can't be changed here any more. Please message us on WhatsApp or Facebook, or email mzanziafricanviolets@gmail.com, and we will help.";
+    window.scrollTo(0, 0);
+  }
+
+  /* Opened from a change link: load that order into the basket */
+  function startChange() {
+    if (!/^#c=/.test(location.hash) || !L) return;
+    var d = L.decode(location.hash.slice(3));
+    history.replaceState(null, "", location.pathname + location.search);
+    if (!d || !d.r || !d.g || !d.g.length) { status.textContent = "Sorry, that change link is not valid. Please ask us for a new one."; return; }
+    L.isPaid(d.r).then(function (paid) {
+      if (paid) { lock(d.r); return; }
+      var cur = B.change();
+      if (B.count() && !(cur && cur.ref === d.r) && !window.confirm("Your basket has leaves in it. Replace them with order " + d.r + " so you can change it?")) return;
+      var list = [];
+      d.g.forEach(function (g) {
+        g[1].forEach(function (it) { list.push({ l: L.keyOf(g), lab: g[0], n: it[0], p: it[1], t: it[2] || "" }); });
+      });
+      form.reset();
+      B.beginChange({ ref: d.r, rev: d.v || 1, cust: { name: d.n, email: d.e, phone: d.p, town: d.t, delivery: d.d, extra: d.x, notes: d.o } }, list);
+    });
+  }
+
+  /* A change that was started earlier (page reloaded, or paid since): check again */
+  function recheck() {
+    var ch = B.change();
+    if (ch) L.isPaid(ch.ref).then(function (paid) { if (paid) lock(ch.ref); });
+  }
+
   /* The extra line asks for a street address (door) or a locker (locker) */
   [].slice.call(form.querySelectorAll("input[name=delivery]")).forEach(function (r) {
     r.addEventListener("change", function () {
@@ -37,11 +87,21 @@
   });
 
   function current() {
-    return { groups: B.groups(), total: B.total(), count: B.count(), cust: cust() };
+    var c = B.change();
+    return { groups: B.groups(), total: B.total(), count: B.count(), cust: cust(), change: c ? B.diff() : null, ref: c ? c.ref : "", rev: c ? c.rev + 1 : 1 };
   }
 
+  function names(list) { return list.map(function (it) { return "- " + it.n + " (" + B.money(it.p) + ")"; }).join("\n"); }
+
   function orderText(s) {
-    var t = "Hello, I would like to order the following leaves:\n\n";
+    var t;
+    if (s.change) {
+      t = "Hello, I would like to change my order " + s.ref + ". I have added " + s.change.added.length + " and removed " + s.change.removed.length + ".\n\n";
+      if (s.change.added.length) t += "Added:\n" + names(s.change.added) + "\n\n";
+      if (s.change.removed.length) t += "Removed:\n" + names(s.change.removed) + "\n\n";
+      t += "My order is now:\n\n";
+    } else t = "Hello, I would like to order the following leaves:\n\n";
+    if (s.ref) t = "Order reference: " + s.ref + (s.rev > 1 ? " (revision " + s.rev + ")" : "") + "\n\n" + t;
     s.groups.forEach(function (g) {
       t += g.lab + "\n";
       g.items.forEach(function (it) { t += "- " + it.n + " (" + B.money(it.p) + ")\n"; });
@@ -55,26 +115,31 @@
     return t;
   }
 
-  /* Link for the shop owner only: opens a page that builds a draft invoice (.odt) from this order.
-     The order travels in the part after the #, which browsers never send to a server. */
-  var INVOICE_URL = "https://grahamgk2.github.io/MzanziAfricanViolets/invoice.html";
-  function invoiceLink(s) {
+  /* Links for the shop owner only (they are in the email we receive). The order travels in the part after the #,
+     which browsers never send to a server. The invoice link opens the page that builds the draft invoice (.odt);
+     the change link is what the owner messages the customer so they can change this order (see startChange). */
+  function orderObject(s) {
     var c = s.cust, d = {
-      n: c.name, e: c.email, p: c.phone, t: c.town, d: c.delivery, x: c.extra, o: c.notes,
-      g: s.groups.map(function (g) { return [g.lab, g.items.map(function (it) { return [it.n, it.p, it.t || ""]; })]; })
+      r: s.ref, v: s.rev, n: c.name, e: c.email, p: c.phone, t: c.town, d: c.delivery, x: c.extra, o: c.notes,
+      g: s.groups.map(function (g) { return [g.lab, g.items.map(function (it) { return [it.n, it.p, it.t || ""]; }), g.l]; })
     };
-    var b = btoa(unescape(encodeURIComponent(JSON.stringify(d))));
-    return INVOICE_URL + "#" + b.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    if (s.change) {
+      d.a = s.change.added.map(function (it) { return it.n; });
+      d.m = s.change.removed.map(function (it) { return it.n; });
+    }
+    return d;
   }
 
   function drawLines(into, s, removable) {
     into.innerHTML = "";
+    var added = s.change ? s.change.added.map(function (it) { return it.l + "|" + it.n; }) : [];
     s.groups.forEach(function (g) {
       into.appendChild(el("h3", "", g.lab));
       var ul = el("ul", "lines");
       g.items.forEach(function (it) {
         var li = el("li");
         li.appendChild(el("span", "n", it.n));
+        if (added.indexOf(it.l + "|" + it.n) >= 0) li.appendChild(el("span", "tag", "added"));
         li.appendChild(el("span", "p", B.money(it.p)));
         if (removable) {
           var b = el("button", "rm", "×");
@@ -89,17 +154,50 @@
     });
   }
 
+  var filledFor = "";
+
+  /* The box at the top of the page while changing an order: what was added and removed, and Undo for removed leaves */
+  function drawChange(ch) {
+    var d = B.diff(), box = $("op-change");
+    box.hidden = !ch;
+    sendBtn.textContent = ch ? "Send changed order" : "Send order";
+    $("op-cancel").textContent = ch ? "Cancel changes" : "Cancel order";
+    if (!ch) return;
+    $("op-change-h").textContent = "Changing order " + ch.ref;
+    $("op-change-n").textContent = "Added: " + d.added.length + ". Removed: " + d.removed.length + ".";
+    var rm = $("op-removed");
+    rm.innerHTML = "";
+    if (!d.removed.length) return;
+    rm.appendChild(el("h3", "", "Removed (tap Undo to keep a leaf)"));
+    var ul = el("ul", "lines");
+    d.removed.forEach(function (it) {
+      var li = el("li", "gone");
+      li.appendChild(el("span", "n", it.n));
+      li.appendChild(el("span", "p", B.money(it.p)));
+      var b = el("button", "rm undo", "Undo");
+      b.type = "button";
+      b.addEventListener("click", function () { B.add(it.l, it.lab, it.n, it.p, it.t); });
+      li.appendChild(b);
+      ul.appendChild(li);
+    });
+    rm.appendChild(ul);
+  }
+
   function render() {
-    if (snapshot) return; /* order already sent */
-    var n = B.count();
-    empty.hidden = n > 0;
-    main.hidden = n === 0;
-    if (!n) return;
-    drawLines(lines, current(), true);
+    if (snapshot || locked) return; /* order already sent, or locked because it was paid */
+    var n = B.count(), ch = B.change();
+    if (ch && filledFor !== ch.ref) { fillCustomer(ch.cust); filledFor = ch.ref; }
+    if (!ch && filledFor) { filledFor = ""; form.elements.name.readOnly = form.elements.email.readOnly = false; form.reset(); $("dl-extra-row").hidden = true; }
+    empty.hidden = n > 0 || !!ch;
+    main.hidden = n === 0 && !ch;
+    drawChange(ch);
+    if (!n && !ch) return;
+    var s = current();
+    drawLines(lines, s, true);
     var tot = B.total();
     totalEl.textContent = "Total: " + B.money(tot) + " (excluding postage)";
     warn.hidden = tot >= B.MIN;
-    warn.textContent = tot < B.MIN ? "The minimum order is " + B.money(B.MIN) + ". Please add " + B.money(B.MIN - tot) + " more." : "";
+    warn.textContent = tot < B.MIN ? "The minimum order is " + B.money(B.MIN) + ". Please " + (n ? "add " + B.money(B.MIN - tot) + " more." : "keep or add some leaves.") : "";
   }
 
   /* ---- copy ---- */
@@ -126,7 +224,7 @@
     text("Mzanzi African Violets", 18, true); y += 7;
     text("Order summary", 13, false); y += 6;
     text("Pringle Bay, Western Cape, South Africa  |  mzanziafricanviolets@gmail.com", 9, false); y += 5;
-    text("Date: " + new Date().toLocaleDateString("en-ZA"), 9, false); y += 9;
+    text("Date: " + new Date().toLocaleDateString("en-ZA") + (s.ref ? "  |  Order reference: " + s.ref + (s.rev > 1 ? " (revision " + s.rev + ")" : "") : ""), 9, false); y += 9;
     var c = s.cust, any = false;
     [["Name", c.name], ["Email", c.email], ["Phone", c.phone], ["Delivery town", c.town], ["Courier delivery", c.delivery],
      [/locker/.test(c.delivery) ? "Locker" : "Street address", c.extra], ["Notes", c.notes]].forEach(function (r) {
@@ -170,7 +268,8 @@
   $("op-copy").addEventListener("click", function () { copyText(current(), this); });
   $("op-pdf").addEventListener("click", function () { pdf(current()); });
   $("op-cancel").addEventListener("click", function () {
-    if (!window.confirm("Cancel your order and remove all items?")) return;
+    var ch = B.change();
+    if (!window.confirm(ch ? "Cancel your changes to order " + ch.ref + "? Your original order stays as you sent it." : "Cancel your order and remove all items?")) return;
     form.reset();
     $("dl-extra-row").hidden = true;
     status.textContent = "";
@@ -191,13 +290,18 @@
       return;
     }
     em.removeAttribute("aria-invalid");
+    var ch = B.change();
+    if (ch && !B.diff().added.length && !B.diff().removed.length) { status.textContent = "You have not changed anything yet. Add or remove leaves first."; return; }
     if (B.total() < B.MIN) { status.textContent = "The minimum order is " + B.money(B.MIN) + ". Please add more leaves first."; return; }
     var s = current();
+    if (!s.ref) s.ref = L.ref();
     sendBtn.disabled = true;
     status.textContent = "Sending...";
     var data = {
       access_key: form.elements.access_key.value,
-      subject: "New leaf order: " + B.money(s.total) + " from " + s.cust.name,
+      subject: s.change
+        ? "CHANGED order " + s.ref + " (revision " + s.rev + "): +" + s.change.added.length + " / -" + s.change.removed.length + ", " + B.money(s.total) + " from " + s.cust.name
+        : "New leaf order " + s.ref + ": " + B.money(s.total) + " from " + s.cust.name,
       from_name: "Mzanzi African Violets website",
       name: s.cust.name,
       email: s.cust.email,
@@ -206,10 +310,19 @@
       courier_delivery: s.cust.delivery,
       address_or_locker: s.cust.extra,
       notes: s.cust.notes,
-      message: orderText(s) + "\nDraft invoice (opens a download of the .odt):\n" + invoiceLink(s) + "\n",
+      message: orderText(s) + "\nDraft invoice (opens the editor, then download the .odt):\n" + L.invoice(orderObject(s)) +
+        "\n\nChange link (message this to the customer if they want to change the order):\n" + L.change(orderObject(s)) +
+        "\n\nOnce payment is received, lock this order against further changes:\n" +
+        "1. Open a terminal in the website folder (C:\source\MzanziAfricanViolets).\n" +
+        "2. Run: python scripts/mark_paid.py " + s.ref + "\n" +
+        "3. Wait 1-2 minutes for GitHub Pages to publish. The change link then stops working.\n" +
+        "(To undo: python scripts/mark_paid.py --undo " + s.ref + ")\n",
       botcheck: form.elements.botcheck.checked
     };
-    fetch(form.action, { method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json" }, body: JSON.stringify(data) })
+    var gate = ch ? L.isPaid(ch.ref) : Promise.resolve(false); /* paid since the page was opened? */
+    gate.then(function (paid) {
+      if (paid) { lock(ch.ref); return; }
+      return fetch(form.action, { method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json" }, body: JSON.stringify(data) })
       .then(function (r) { return r.json(); })
       .then(function (j) {
         if (!j.success) throw new Error(j.message || "failed");
@@ -218,16 +331,23 @@
         main.hidden = true;
         empty.hidden = true;
         done.hidden = false;
+        $("done-h").textContent = s.change ? "Thank you, your change has been sent!" : "Thank you!";
+        $("done-msg").textContent = s.change
+          ? "We will reply with a revised invoice for order " + s.ref + ". Please wait for it before you pay. Keep a copy of your order below."
+          : "Your order has been sent. Your reference is " + s.ref + ". We will reply by email with an invoice. Keep a copy of your order below. If you need to change it before you pay, tell us and we will send you a link.";
         drawLines($("done-lines"), snapshot, false);
         $("done-total").textContent = "Total: " + B.money(snapshot.total) + " (excluding postage)";
         window.scrollTo(0, 0);
-      })
+      });
+    })
       .catch(function () {
         status.textContent = "Sorry, your order could not be sent. Please use Copy order text and send it to mzanziafricanviolets@gmail.com, or message us on Facebook or WhatsApp.";
       })
       .then(function () { sendBtn.disabled = false; });
   });
 
+  startChange();
+  recheck();
   B.onChange(render);
   render();
 })();

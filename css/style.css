@@ -83,6 +83,13 @@ main.wide{max-width:72rem}
 .lines .p{color:var(--muted);white-space:nowrap}
 .rm{width:2rem;height:2rem;border:1px solid var(--border);background:var(--card);color:var(--text);border-radius:6px;font-size:1.1rem;line-height:1;cursor:pointer}
 .tot{font-weight:700;margin:.75rem 0 .25rem}
+/* Changing an order that was already sent */
+.tag{font-size:.75rem;font-weight:700;color:var(--head);border:1px solid var(--accent);border-radius:999px;padding:0 .5rem;white-space:nowrap}
+.change-box{max-width:40rem;border:2px solid var(--accent);border-radius:8px;padding:.25rem 1rem .75rem;margin:1rem 0;background:var(--card)}
+.change-box h2{margin:.5rem 0}
+.lines li.gone .n{text-decoration:line-through;color:var(--muted)}
+.rm.undo{width:auto;padding:0 .6rem;font-size:.9rem}
+#orderform input[readonly]{opacity:.75}
 .ok{color:var(--head);font-weight:600;margin:.25rem 0}
 .actions{margin:.5rem 0 0}
 /* Menu link */
@@ -126,3 +133,4 @@ nav a.order-link{background:rgba(255,255,255,.18);border-radius:999px;padding:.1
 .btn.cancel:hover:not(:disabled){background:var(--warn);border-color:var(--warn);color:var(--card)}
 #orderform input:user-invalid{border-color:var(--warn)}
 @media (prefers-reduced-motion:reduce){.btn{transition:none}.btn:hover:not(:disabled){transform:none}}
+#inv-find,#inv-ship,#inv-acct{padding:.45rem;font:inherit;color:var(--text);background:var(--card);border:1px solid var(--border);border-radius:6px;max-width:100%}

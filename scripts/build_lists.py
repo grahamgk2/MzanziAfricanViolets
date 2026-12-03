@@ -154,9 +154,9 @@ PAGE = """<!DOCTYPE html>
 <meta name="description" content="{desc}">
 <link rel="canonical" href="{base}/{page}">
 <meta name="color-scheme" content="light dark">
-<link rel="stylesheet" href="css/style.css?v=3">
+<link rel="stylesheet" href="css/style.css?v=4">
 <script src="js/theme.js"></script>
-<script src="js/basket.js?v=3" defer></script>
+<script src="js/basket.js?v=5" defer></script>
 <link rel="icon" href="favicon.ico" sizes="48x48">
 <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
