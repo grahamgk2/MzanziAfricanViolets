@@ -134,3 +134,6 @@ nav a.order-link{background:rgba(255,255,255,.18);border-radius:999px;padding:.1
 #orderform input:user-invalid{border-color:var(--warn)}
 @media (prefers-reduced-motion:reduce){.btn{transition:none}.btn:hover:not(:disabled){transform:none}}
 #inv-find,#inv-ship,#inv-acct{padding:.45rem;font:inherit;color:var(--text);background:var(--card);border:1px solid var(--border);border-radius:6px;max-width:100%}
+.closed-banner{margin:0;padding:.75rem 1rem;text-align:center;font-weight:600;background:var(--card);border-bottom:3px solid var(--accent);color:var(--head)}
+.shop-closed #basket,.shop-closed .order-link{display:none!important}
+.toggle:disabled{opacity:.6;cursor:not-allowed}

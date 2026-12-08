@@ -37,3 +37,10 @@ Then open http://localhost:8000
 
 ## Later: custom .co.za domain
 Add a file named `CNAME` containing just the domain, set the DNS records GitHub lists, then update the address everywhere (see above).
+
+## Holiday closure (pause ordering)
+```
+python scripts/set_closed.py --until 2026-12-27    pause ordering; it reopens by itself on that date
+python scripts/set_closed.py --open                reopen straight away
+```
+This edits `closed.json`, commits and pushes. While closed, every page shows a notice, the "Add to order" buttons are off and the order page cannot send. Add `--message "Your own text"` to replace the default notice. Existing change links are blocked too while closed.

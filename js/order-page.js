@@ -41,6 +41,16 @@
     });
   }
 
+  /* Holiday closure (closed.js): show the notice instead of the order form. An order that was already sent stays on screen. */
+  var C = window.Closed;
+  function closedNow() { return !!(C && C.closed); }
+  function showClosed() {
+    if (snapshot || locked) return;
+    $("op-closed").hidden = !closedNow();
+    if (closedNow()) { empty.hidden = main.hidden = true; $("op-closed-msg").textContent = C.text; window.scrollTo(0, 0); }
+    else render();
+  }
+
   /* Paid orders are locked: show why, and drop any half-made change */
   var locked = false;
   function lock(ref) {
@@ -54,7 +64,7 @@
 
   /* Opened from a change link: load that order into the basket */
   function startChange() {
-    if (!/^#c=/.test(location.hash) || !L) return;
+    if (!/^#c=/.test(location.hash) || !L || closedNow()) return; /* while closed, keep the link in the address bar */
     var d = L.decode(location.hash.slice(3));
     history.replaceState(null, "", location.pathname + location.search);
     if (!d || !d.r || !d.g || !d.g.length) { status.textContent = "Sorry, that change link is not valid. Please ask us for a new one."; return; }
@@ -185,6 +195,7 @@
 
   function render() {
     if (snapshot || locked) return; /* order already sent, or locked because it was paid */
+    if (closedNow()) return; /* holiday closure */
     var n = B.count(), ch = B.change();
     if (ch && filledFor !== ch.ref) { fillCustomer(ch.cust); filledFor = ch.ref; }
     if (!ch && filledFor) { filledFor = ""; form.elements.name.readOnly = form.elements.email.readOnly = false; form.reset(); $("dl-extra-row").hidden = true; }
@@ -320,7 +331,10 @@
       botcheck: form.elements.botcheck.checked
     };
     var gate = ch ? L.isPaid(ch.ref) : Promise.resolve(false); /* paid since the page was opened? */
-    gate.then(function (paid) {
+    var shut = C ? C.check() : Promise.resolve(false); /* closed since the page was opened? */
+    Promise.all([gate, shut]).then(function (v) {
+      var paid = v[0];
+      if (v[1]) { showClosed(); return; }
       if (paid) { lock(ch.ref); return; }
       return fetch(form.action, { method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json" }, body: JSON.stringify(data) })
       .then(function (r) { return r.json(); })
@@ -346,8 +360,10 @@
       .then(function () { sendBtn.disabled = false; });
   });
 
-  startChange();
-  recheck();
+  if (C) {
+    C.onChange(showClosed);
+    C.ready.then(function () { startChange(); recheck(); showClosed(); });
+  } else { startChange(); recheck(); }
   B.onChange(render);
   render();
 })();
