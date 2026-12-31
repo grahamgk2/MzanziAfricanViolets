@@ -174,7 +174,7 @@
 
   /* Add a leaf: search the two list pages (fetched once) */
   function loadCatalog() {
-    return Promise.all(["african-violets.html", "species.html"].map(function (u) {
+    return Promise.all(["african-violets.html", "species.html", "streptocarpus.html", "other-gesneriads.html"].map(function (u) {
       return fetch(u).then(function (r) { return r.text(); }).then(function (t) {
         var cfg = /listKey:"([^"]+)",label:"([^"]+)",price:(\d+)/.exec(t);
         if (!cfg) return;

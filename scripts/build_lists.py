@@ -1,6 +1,7 @@
 """Build the order-list pages from the Google Sheets export.
 
-Usage:  python scripts/build_lists.py ["imports/African Violet varieties.xlsx"]
+Usage:  python scripts/build_lists.py [--only=key[,key]] ["imports/African Violet varieties.xlsx"]
+        keys: cultivars, species, streptocarpus, gesneriads (default: all)
 
 Reads each sheet, keeps rows whose Available column is 'L' (leaves available),
 extracts the picture anchored to each row, shrinks it for the web and writes a
@@ -13,7 +14,9 @@ import openpyxl
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
-XLSX = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "imports" / "African Violet varieties.xlsx"
+_args = [a for a in sys.argv[1:] if not a.startswith("--only=")]
+ONLY = {k for a in sys.argv[1:] if a.startswith("--only=") for k in a[7:].split(",")}
+XLSX = Path(_args[0]) if _args else ROOT / "imports" / "African Violet varieties.xlsx"
 BASE = "https://grahamgk2.github.io/MzanziAfricanViolets"
 NS = {"x": "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"}
 
@@ -31,6 +34,20 @@ LISTS = [
          title="Species Streptocarpus (Saintpaulia) Leaves South Africa | Mzanzi African Violets",
          h1="Species African Violets (Streptocarpus)", noun="species",
          intro="Species African violet leaves for sale in South Africa. These are the wild species, now classified as Streptocarpus section Saintpaulia, currently available from our collection in Pringle Bay, Western Cape. They are grouped by relationship, with growing notes where we have them, and each set of two leaves can be rooted at home to grow new plants. We courier them anywhere in South Africa that couriers deliver."),
+    dict(sheet="Streptocarpus", key="streptocarpus", label="Streptocarpus", price=30,
+         drawing=5, photo_col=0, page="streptocarpus.html", folder="streptocarpus",
+         name=1, desc=2, type=3, hybridizer=4, avail=5, extra=6, extra_label="Notes",
+         title="Streptocarpus Leaves for Sale South Africa | Mzanzi African Violets",
+         h1="Streptocarpus", noun="Streptocarpus",
+         note="This is a hobby, not a commercial greenhouse, so stock is limited and varies.",
+         intro="Streptocarpus (cape primrose) leaves for sale in South Africa. These are the Streptocarpus hybrids, including our own Graham Goode (GG) seedlings, and the species and Streptocarpella currently available from our collection in Pringle Bay, Western Cape. Each set of two healthy leaves can be rooted at home to grow new plants, and we courier them anywhere in South Africa that couriers deliver."),
+    dict(sheet="Gesneriads", key="gesneriads", label="Other gesneriads", price=30,
+         drawing=6, photo_col=0, page="other-gesneriads.html", folder="gesneriads",
+         name=1, desc=2, type=None, hybridizer=None, avail=3, extra=4, extra_label="Notes",
+         title="Petrocosmea, Primulina and Sinningia Leaves South Africa | Mzanzi African Violets",
+         h1="Other Gesneriads", noun="gesneriad",
+         note="This is a hobby, not a commercial greenhouse, so stock is limited and varies.",
+         intro="Other gesneriads for sale in South Africa: Petrocosmea, Primulina and Sinningia, relatives of the African violet, currently available from our collection in Pringle Bay, Western Cape. We send them as sets of two leaves where the plant can be grown from leaf cuttings, and we courier them anywhere in South Africa that couriers deliver."),
 ]
 
 
@@ -38,6 +55,8 @@ LISTS = [
 # Saintpaulia is now classified as Streptocarpus section Saintpaulia (Nishii et al. 2015).
 # Corrections to names in the spreadsheet. Remove an entry once the sheet itself is fixed.
 NAME_FIXES = {
+    "Streptocarpells stomandrus": "Streptocarpella stomandrus",
+    "Streptocarpus Ztolko": "Streptocarpus Zlotko",
     "S. 5c1. cl. ionanthus House of Amani": "S. 5c1. cl. House of Amani",
     "S. 5c1. cl. ionanthus Mather 'A'": "S. 5c1. cl. Mather 'A'",
     "S. 5c1. cl. ionanthus Mather 'B'": "S. 5c1. cl. Mather 'B'",
@@ -101,7 +120,7 @@ def row_images(z, n):
     target.update({a: b for b, a in re.findall(r'Target="([^"]+)"[^>]*?Id="(rId\d+)"', rels)})
     xml = z.read(f"xl/drawings/drawing{n}.xml").decode()
     out = {}
-    for blk in re.findall(r"<xdr:twoCellAnchor.*?</xdr:twoCellAnchor>", xml, flags=re.S):
+    for blk in re.findall(r"<xdr:(?:two|one)CellAnchor.*?</xdr:(?:two|one)CellAnchor>", xml, flags=re.S):
         row = int(re.search(r"<xdr:from>.*?<xdr:row>(\d+)</xdr:row>", blk, flags=re.S).group(1))
         rid = re.search(r'r:embed="(rId\d+)"', blk).group(1)
         out[row] = z.read("xl/" + target[rid].replace("../", ""))
@@ -137,7 +156,7 @@ def card(i, item, cfg, img):
                f'alt="{esc(item["name"])} {cfg["noun"]} flower" loading="lazy">')
     extra = ""
     if item["extra"]:
-        extra = f'<details><summary>Growing notes</summary><p>{esc(item["extra"])}</p></details>'
+        extra = f'<details><summary>{cfg.get("extra_label", "Growing notes")}</summary><p>{esc(item["extra"])}</p></details>'
     return (f'<li class="card" data-name="{esc(item["name"], True)}" data-search="{esc((item["name"]+" "+item["desc"]+" "+item["hybridizer"]).lower(), True)}">'
             f'{pic}<div class="body"><h3>{esc(item["name"])}</h3>{"".join(meta)}'
             f'<p>{esc(item["desc"])}</p>{extra}'
@@ -203,6 +222,8 @@ def main():
     wb = openpyxl.load_workbook(XLSX, read_only=False)
     z = zipfile.ZipFile(XLSX)
     for cfg in LISTS:
+        if ONLY and cfg["key"] not in ONLY:
+            continue
         ws = wb[cfg["sheet"]]
         imgs = row_images(z, cfg["drawing"])
         folder = ROOT / "images" / cfg["folder"]
