@@ -23,26 +23,26 @@ NS = {"x": "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"
 # One entry per list. cols are 0-based column indexes in the sheet.
 LISTS = [
     dict(sheet="Parent Plants", key="cultivars", label="African violet cultivars", price=30,
-         drawing=1, photo_col=0, page="african-violets.html", folder="violets",
+         photo_col=0, page="african-violets.html", folder="violets",
          name=1, desc=2, type=3, hybridizer=4, avail=9, extra=None,
          title="African Violet Leaves for Sale South Africa | Mzanzi African Violets",
          h1="African Violet Cultivars", noun="African violet",
          note="This is a hobby, not a commercial greenhouse, so stock is limited and varies.",
          intro="African violet leaves for sale in South Africa. These are the hybrids and named varieties currently available from our collection in Pringle Bay, Western Cape, including miniatures and semiminiatures, many from other hybridisers around the world. Each set of two healthy leaves can be rooted at home to grow new plants, and we courier them anywhere in South Africa that couriers deliver."),
-    dict(sheet="Species", key="species", label="Species African violets", price=30, note="This is a hobby, not a commercial greenhouse, so stock is limited and varies.", drawing=2, photo_col=2, page="species.html", folder="species",
+    dict(sheet="Species", key="species", label="Species African violets", price=30, note="This is a hobby, not a commercial greenhouse, so stock is limited and varies.", photo_col=2, page="species.html", folder="species",
          name=0, desc=3, type=None, hybridizer=None, avail=6, extra=4, group=True,
          title="Species Streptocarpus (Saintpaulia) Leaves South Africa | Mzanzi African Violets",
          h1="Species African Violets (Streptocarpus)", noun="species",
          intro="Species African violet leaves for sale in South Africa. These are the wild species, now classified as Streptocarpus section Saintpaulia, currently available from our collection in Pringle Bay, Western Cape. They are grouped by relationship, with growing notes where we have them, and each set of two leaves can be rooted at home to grow new plants. We courier them anywhere in South Africa that couriers deliver."),
     dict(sheet="Streptocarpus", key="streptocarpus", label="Streptocarpus", price=30,
-         drawing=5, photo_col=0, page="streptocarpus.html", folder="streptocarpus",
+         photo_col=0, page="streptocarpus.html", folder="streptocarpus",
          name=1, desc=2, type=3, hybridizer=4, avail=5, extra=6, extra_label="Notes",
          title="Streptocarpus Leaves for Sale South Africa | Mzanzi African Violets",
          h1="Streptocarpus", noun="Streptocarpus",
          note="This is a hobby, not a commercial greenhouse, so stock is limited and varies.",
          intro="Streptocarpus (cape primrose) leaves for sale in South Africa. These are the Streptocarpus hybrids, including our own Graham Goode (GG) seedlings, and the species and Streptocarpella currently available from our collection in Pringle Bay, Western Cape. Each set of two healthy leaves can be rooted at home to grow new plants, and we courier them anywhere in South Africa that couriers deliver."),
     dict(sheet="Gesneriads", key="gesneriads", label="Other gesneriads", price=30,
-         drawing=6, photo_col=0, page="other-gesneriads.html", folder="gesneriads",
+         photo_col=0, page="other-gesneriads.html", folder="gesneriads",
          name=1, desc=2, type=None, hybridizer=None, avail=3, extra=4, extra_label="Notes",
          title="Petrocosmea, Primulina and Sinningia Leaves South Africa | Mzanzi African Violets",
          h1="Other Gesneriads", noun="gesneriad",
@@ -111,6 +111,17 @@ def clean(v):
 
 def slug(s):
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-") or "item"
+
+
+def drawing_for(z, sheet):
+    """Number of the drawing (pictures) belonging to a sheet, found by sheet name, so adding or
+    reordering sheets in the spreadsheet cannot attach the wrong photos."""
+    wbx = z.read("xl/workbook.xml").decode()
+    rid = next(r for n, r in re.findall(r'<sheet [^>]*?name="([^"]+)"[^>]*?r:id="(rId\d+)"', wbx) if html.unescape(n) == sheet)
+    rels = z.read("xl/_rels/workbook.xml.rels").decode()
+    target = next(t for i, t in re.findall(r'Id="(rId\d+)"[^>]*?Target="([^"]+)"', rels) + [(a, b) for b, a in re.findall(r'Target="([^"]+)"[^>]*?Id="(rId\d+)"', rels)] if i == rid)
+    srel = z.read("xl/worksheets/_rels/" + target.split("/")[-1] + ".rels").decode()
+    return int(re.search(r"drawings/drawing(\d+)\.xml", srel).group(1))
 
 
 def row_images(z, n):
@@ -225,7 +236,7 @@ def main():
         if ONLY and cfg["key"] not in ONLY:
             continue
         ws = wb[cfg["sheet"]]
-        imgs = row_images(z, cfg["drawing"])
+        imgs = row_images(z, drawing_for(z, cfg["sheet"]))
         folder = ROOT / "images" / cfg["folder"]
         for old in folder.glob("*.jpg"):
             old.unlink()
